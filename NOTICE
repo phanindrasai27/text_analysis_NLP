@@ -2,7 +2,7 @@ NOTICE
 
 This repository is not entirely original work.
 
-Input.xlsx, the StopWords lists and the positive and negative word lists are third-party material. The MIT license applies to the analysis code only.
+Input.xlsx is a third-party input list, positive-words.txt and negative-words.txt are the opinion lexicon published by Minqing Hu and Bing Liu, and the StopWords lists are third-party word lists (the names list cites the 1990 US census surname list). The MIT license applies to the analysis code only.
 
 Nothing in this repository grants a license to third-party material it
 contains or depends on. Where a third party's terms apply, those terms govern
