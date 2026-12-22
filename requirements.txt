@@ -1,7 +1,6 @@
-numpy
-pandas
-textblob
-nltk
-textstat
-requests
-bs4
+pandas==2.3.3
+openpyxl==3.1.5
+requests==2.32.3
+beautifulsoup4==4.12.3
+textblob==0.20.1
+textstat==0.7.13
