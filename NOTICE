@@ -2,7 +2,13 @@ NOTICE
 
 This repository is not entirely original work.
 
-Input.xlsx is a third-party input list, positive-words.txt and negative-words.txt are the opinion lexicon published by Minqing Hu and Bing Liu, and the StopWords lists are third-party word lists (the names list cites the 1990 US census surname list). The MIT license applies to the analysis code only.
+Input.xlsx is a list of article URLs from insights.blackcoffer.com; the same
+URLs appear in scut_work.ipynb. positive-words.txt and negative-words.txt are
+the opinion lexicon published by Minqing Hu and Bing Liu. Their header comments
+have been stripped, so that attribution rests on the word counts (2006 and
+4783) and the word order rather than on anything readable in the files. The
+StopWords lists are third-party word lists, and the names list cites the 1990
+US census surname list. The MIT license applies to the analysis code only.
 
 Nothing in this repository grants a license to third-party material it
 contains or depends on. Where a third party's terms apply, those terms govern
