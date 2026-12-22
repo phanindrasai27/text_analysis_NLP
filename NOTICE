@@ -1,0 +1,9 @@
+NOTICE
+
+This repository is not entirely original work.
+
+Input.xlsx, the StopWords lists and the positive and negative word lists are third-party material. The MIT license applies to the analysis code only.
+
+Nothing in this repository grants a license to third-party material it
+contains or depends on. Where a third party's terms apply, those terms govern
+that material.
