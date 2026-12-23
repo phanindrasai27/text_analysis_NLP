@@ -39,5 +39,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Removed
 
-- The committed `output_metrics.csv`, which was produced by the old code and no
-  longer matches the columns above. Run the two steps to make a fresh one.
+- The committed `output_metrics.csv` and `output.xlsx`, both produced by the old
+  code and no longer matching the columns above. The code writes a CSV, not a
+  workbook, so neither can be regenerated in place: run the two steps to make a
+  fresh `output_metrics.csv`. Git history keeps the old tables.

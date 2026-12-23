@@ -45,13 +45,14 @@ a run that saved nothing cannot look like a success. The same goes for
 | `COMPLEX WORD COUNT` | words of three or more syllables |
 | `FOG INDEX` | 0.4 x (average words per sentence + percentage of complex words) |
 | `WORDS LONGER THAN FIVE CHARACTERS` | a separate count of long words, which is not the complex-word count |
-| `SYLLABLES PER WORD` | syllables in the text divided by the word count |
-| `PERSONAL PRONOUNS` | first-person pronouns: I, me, my, mine, we, us, our, ours |
+| `SYLLABLES PER WORD` | syllables in the text divided by the number of words in it |
+| `PERSONAL PRONOUNS` | first-person pronouns: I, me, my, mine, we, us, our, ours, counted over every word |
 | `AVG WORD LENGTH` | average characters per word |
 
-The lexicon counts run over every word, including words that also appear in the
-stop-word lists, because some sentiment words are also listed as stop words
-("good" is one). Everything else is counted after the stop words are dropped.
+The lexicon counts, the pronoun count and the syllable count run over every
+word, because some sentiment words are also listed as stop words ("good" is one)
+and nearly every pronoun in the list is one too. The word counts and the
+readability figures use the text with the stop words dropped.
 Stop words are the seven lists in `StopWords/`. The word lists are third-party;
 see `NOTICE`.
 

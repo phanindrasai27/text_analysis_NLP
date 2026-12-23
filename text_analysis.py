@@ -103,8 +103,11 @@ def compute_metrics(url_id, text, positive_words, negative_words, stop_words):
         "COMPLEX WORD COUNT": len(complex_words),
         "FOG INDEX": round(0.4 * (avg_words_per_sentence + percentage_complex_words), 6),
         "WORDS LONGER THAN FIVE CHARACTERS": len(long_words),
-        "SYLLABLES PER WORD": ratio(textstat.syllable_count(text), word_count),
-        "PERSONAL PRONOUNS": sum(1 for token in content
+        # Both of these run over every word as well: nearly every pronoun in
+        # the list is also a stop word, and the syllable count is taken over
+        # the whole text, so the denominator has to be the whole text too.
+        "SYLLABLES PER WORD": ratio(textstat.syllable_count(text), len(tokens)),
+        "PERSONAL PRONOUNS": sum(1 for token in tokens
                                  if token.lower() in PERSONAL_PRONOUNS),
         "AVG WORD LENGTH": ratio(sum(len(token) for token in content), word_count),
     }

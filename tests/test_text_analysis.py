@@ -1,6 +1,7 @@
 import csv
 
 import pytest
+import textstat
 
 from text_analysis import (STOPWORD_FILES, analyse_folder, compute_metrics,
                            split_sentences, tokenize)
@@ -89,3 +90,17 @@ def test_analyse_folder_says_so_when_there_is_nothing_to_analyse(tmp_path):
     with pytest.raises(FileNotFoundError):
         analyse_folder(str(empty), str(tmp_path / "metrics.csv"),
                        str(tmp_path), str(tmp_path))
+
+def test_compute_metrics_counts_personal_pronouns_over_every_word():
+    text = "I wrote my notes. We read our notes, and us too."
+    metrics = compute_metrics("1", text, POSITIVE, NEGATIVE,
+                              {"i", "my", "we", "our", "us"})
+    assert metrics["PERSONAL PRONOUNS"] == 5
+
+
+def test_syllables_per_word_divides_by_every_word_in_the_text():
+    text = "The cat sat on the mat."
+    metrics = compute_metrics("1", text, POSITIVE, NEGATIVE, {"the", "on"})
+    assert metrics["WORD COUNT"] == 3
+    assert metrics["SYLLABLES PER WORD"] == round(
+        textstat.syllable_count(text) / len(tokenize(text)), 6)
