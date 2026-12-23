@@ -1,55 +1,102 @@
+"""Fetch the article URLs listed in Input.xlsx and save each one as a text file.
+
+Every article is written to `output/<URL_ID>.txt` with its title and body text.
+A URL that cannot be fetched, or whose page has no article body, is reported on
+stderr and makes the run exit non-zero, so a run that saved nothing cannot look
+like a success.
+"""
+
 import os
+import sys
+
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 
-# Function to extract title and text from a URL and save as a text file
-def extract_and_save(url_id, url):
-    try:
-        response = requests.get(url)
-        response.raise_for_status()
-        soup = BeautifulSoup(response.text, 'lxml')
+INPUT_FILE = "Input.xlsx"
+OUTPUT_DIR = "output"
+TITLE_CLASS = "entry-title"
+BODY_CLASS = "td-post-content tagdiv-type"
+# The byline the source pages carried inside the article body.
+BOILERPLATE = ("Blackcoffer Insights 46: Atishay Jain, Shaheed Sukhdev College "
+               "of Business Studies (SSCBS)")
+TIMEOUT_SECONDS = 30
 
-        title_element = soup.find('h1', class_='entry-title')
-        if title_element:
-            title = title_element.text
-        else:
-            title = "No title found"
 
-        # Extract text from the <div> tag with class "td-post-content tagdiv-type"
-        text_element = soup.find('div', class_='td-post-content tagdiv-type')
-        if text_element:
-            text = text_element.get_text()
-        else:
-            text = "No text found"
+def extract_article(html):
+    """Return the (title, body) of one article page.
 
-        # Remove specific text from the extracted text
-        text = text.replace("Blackcoffer Insights 46: Atishay Jain, Shaheed Sukhdev College of Business Studies (SSCBS)", "")
+    A missing title or body comes back as an empty string, so the caller can
+    decide what to do about it instead of saving "No text found" as the article.
+    """
+    soup = BeautifulSoup(html, "lxml")
 
-        # Create a folder named "output" if it doesn't exist
-        if not os.path.exists('output'):
-            os.makedirs('output')
+    title_element = soup.find("h1", class_=TITLE_CLASS)
+    title = title_element.get_text(strip=True) if title_element else ""
 
-        # Create a text file with URL ID as the filename in the "output" folder
-        file_name = os.path.join('output', f"{url_id}.txt")
-        with open(file_name, 'w', encoding='utf-8') as file:
-            file.write(f"Title: {title}\n\n")
-            file.write(f"text: {text}")
+    body_element = soup.find("div", class_=BODY_CLASS)
+    body = body_element.get_text() if body_element else ""
+    body = body.replace(BOILERPLATE, "").strip()
 
-        print(f"Data extracted and saved as {file_name}")
-    except Exception as e:
-        print(f"Error extracting data from {url}: {str(e)}")
+    return title, body
 
-# Load the Excel file
-excel_file = "Input.xlsx"  # Replace with the path to your Excel file
 
-# Read the Excel data
-df = pd.read_excel(excel_file)
+def save_article(url_id, title, body, output_dir=OUTPUT_DIR):
+    """Write one article to `output_dir/<url_id>.txt` and return its path."""
+    os.makedirs(output_dir, exist_ok=True)
+    path = os.path.join(output_dir, "%s.txt" % url_id)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("Title: %s\n\ntext: %s" % (title, body))
+    return path
 
-# Iterate through rows and extract data
-for index, row in df.iterrows():
-    url_id = str(row['URL_ID'])
-    url = row['URL']
-    extract_and_save(url_id, url)
 
-print("Extraction completed. Text files saved in the 'output' folder.")
+def fetch_html(url, timeout=TIMEOUT_SECONDS):
+    """Download one page and return its HTML."""
+    response = requests.get(url, timeout=timeout)
+    response.raise_for_status()
+    return response.text
+
+
+def extract_all(frame, output_dir=OUTPUT_DIR, fetch=fetch_html):
+    """Save every article in `frame` and return the ones that failed.
+
+    Each failure is a (url_id, url, reason) tuple. Nothing is swallowed: the
+    caller decides what to do with the list.
+    """
+    failures = []
+    for _, row in frame.iterrows():
+        url_id = str(row["URL_ID"])
+        url = row["URL"]
+        try:
+            html = fetch(url)
+        except Exception as exc:
+            failures.append((url_id, url, "%s: %s" % (type(exc).__name__, exc)))
+            continue
+
+        title, body = extract_article(html)
+        if not body:
+            failures.append((url_id, url, "the page has no article body"))
+            continue
+
+        save_article(url_id, title, body, output_dir)
+
+    return failures
+
+
+def main(input_file=INPUT_FILE):
+    frame = pd.read_excel(input_file)
+    failures = extract_all(frame)
+
+    if failures:
+        print("%d of %d URLs could not be saved:" % (len(failures), len(frame)),
+              file=sys.stderr)
+        for url_id, url, reason in failures:
+            print("  %s %s: %s" % (url_id, url, reason), file=sys.stderr)
+        return 1
+
+    print("Saved all %d articles to %s/" % (len(frame), OUTPUT_DIR))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
