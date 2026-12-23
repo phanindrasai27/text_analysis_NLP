@@ -1,111 +1,157 @@
-import os
+"""Read the article texts in `output/` and write `output_metrics.csv`.
+
+One row per text file, with the sentiment and readability figures named for
+what they actually hold. The positive and negative scores come from the Hu and
+Liu opinion lexicon in `MasterDictionary/`; polarity and subjectivity come from
+TextBlob. Stop words are dropped before the readability counts, but not before
+the lexicon counts, because some sentiment words are also stop words.
+"""
+
 import csv
+import os
+import re
+import sys
+
 from textblob import TextBlob
 import textstat
 
-# Function to calculate FOG Index
-def calculate_fog_index(words, sentences):
-    complex_word_count = len([w for w in words if textstat.syllable_count(w) > 2])
-    avg_words_per_sentence = len(words) / len(sentences)
-    fog_index = 0.4 * (avg_words_per_sentence + complex_word_count)
-    return fog_index
+OUTPUT_DIR = "output"
+OUTPUT_CSV = "output_metrics.csv"
+DICTIONARY_DIR = "MasterDictionary"
+STOPWORD_DIR = "StopWords"
+STOPWORD_FILES = (
+    "StopWords_Auditor.txt",
+    "StopWords_Currencies.txt",
+    "StopWords_DatesandNumbers.txt",
+    "StopWords_Generic.txt",
+    "StopWords_GenericLong.txt",
+    "StopWords_Geographic.txt",
+    "StopWords_Names.txt",
+)
+PERSONAL_PRONOUNS = ("i", "me", "my", "mine", "we", "us", "our", "ours")
+LONG_WORD_LENGTH = 5
+COMPLEX_WORD_SYLLABLES = 3
 
-# Function to perform text analysis and write to the CSV file
-def analyze_text(file_name, positive_words, negative_words, stop_words):
+WORD = re.compile(r"[A-Za-z']+")
+SENTENCE_END = re.compile(r"[.!?]+")
+
+
+def load_word_list(path):
+    """Read one word list into a lower-case set."""
+    with open(path, "r", encoding="latin-1") as handle:
+        return {line.strip().lower() for line in handle if line.strip()}
+
+
+def load_lexicons(dictionary_dir=DICTIONARY_DIR):
+    """Return the positive and negative word sets."""
+    positive = load_word_list(os.path.join(dictionary_dir, "positive-words.txt"))
+    negative = load_word_list(os.path.join(dictionary_dir, "negative-words.txt"))
+    return positive, negative
+
+
+def load_stop_words(stopword_dir=STOPWORD_DIR):
+    """Return every stop word in `stopword_dir` as one set."""
+    words = set()
+    for name in STOPWORD_FILES:
+        words |= load_word_list(os.path.join(stopword_dir, name))
+    return words
+
+
+def tokenize(text):
+    """Split text into words, dropping punctuation and digits."""
+    return WORD.findall(text)
+
+
+def split_sentences(text):
+    """Split text into sentences on `.`, `!` and `?`, dropping empty pieces."""
+    return [piece.strip() for piece in SENTENCE_END.split(text) if piece.strip()]
+
+
+def compute_metrics(url_id, text, positive_words, negative_words, stop_words):
+    """Return the metrics for one article as a dict of CSV column to value."""
+    tokens = tokenize(text)
+    content = [token for token in tokens if token.lower() not in stop_words]
+    sentences = split_sentences(text)
+
+    word_count = len(content)
+    sentence_count = len(sentences)
+    long_words = [token for token in content if len(token) > LONG_WORD_LENGTH]
+    complex_words = [token for token in content
+                     if textstat.syllable_count(token) >= COMPLEX_WORD_SYLLABLES]
+
+    sentiment = TextBlob(text).sentiment
+
+    def ratio(numerator, denominator):
+        return round(numerator / denominator, 6) if denominator else 0.0
+
+    avg_words_per_sentence = ratio(word_count, sentence_count)
+    percentage_complex_words = ratio(100 * len(complex_words), word_count)
+
+    return {
+        "URL_ID": url_id,
+        # The lexicon counts run over every word: some sentiment words, "good"
+        # among them, are also in the stop-word lists, and dropping them first
+        # would quietly lose them.
+        "POSITIVE SCORE": sum(1 for token in tokens if token.lower() in positive_words),
+        "NEGATIVE SCORE": sum(1 for token in tokens if token.lower() in negative_words),
+        "POLARITY SCORE": round(sentiment.polarity, 6),
+        "SUBJECTIVITY SCORE": round(sentiment.subjectivity, 6),
+        "WORD COUNT": word_count,
+        "SENTENCE COUNT": sentence_count,
+        "AVG WORDS PER SENTENCE": avg_words_per_sentence,
+        "PERCENTAGE OF COMPLEX WORDS": percentage_complex_words,
+        "COMPLEX WORD COUNT": len(complex_words),
+        "FOG INDEX": round(0.4 * (avg_words_per_sentence + percentage_complex_words), 6),
+        "WORDS LONGER THAN FIVE CHARACTERS": len(long_words),
+        "SYLLABLES PER WORD": ratio(textstat.syllable_count(text), word_count),
+        "PERSONAL PRONOUNS": sum(1 for token in content
+                                 if token.lower() in PERSONAL_PRONOUNS),
+        "AVG WORD LENGTH": ratio(sum(len(token) for token in content), word_count),
+    }
+
+
+def analyse_folder(output_dir=OUTPUT_DIR, output_csv=OUTPUT_CSV,
+                   dictionary_dir=DICTIONARY_DIR, stopword_dir=STOPWORD_DIR):
+    """Write one CSV row per text file in `output_dir`. Returns the row count."""
+    if not os.path.isdir(output_dir):
+        raise FileNotFoundError(
+            "there is no %s/ folder, so there is nothing to analyse; run "
+            "data_extracter.py first" % output_dir)
+
+    names = sorted(name for name in os.listdir(output_dir) if name.endswith(".txt"))
+    if not names:
+        raise FileNotFoundError(
+            "no .txt files in %s/, so there is nothing to analyse; run "
+            "data_extracter.py first" % output_dir)
+
+    positive_words, negative_words = load_lexicons(dictionary_dir)
+    stop_words = load_stop_words(stopword_dir)
+
+    rows = []
+    for name in names:
+        path = os.path.join(output_dir, name)
+        with open(path, "r", encoding="utf-8") as handle:
+            text = handle.read()
+        rows.append(compute_metrics(os.path.splitext(name)[0], text,
+                                    positive_words, negative_words, stop_words))
+
+    with open(output_csv, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    return len(rows)
+
+
+def main():
     try:
-        # Read the text file
-        file_path = os.path.join('output', file_name)
-        with open(file_path, 'r', encoding='utf-8') as file:
-            text = file.read()
+        count = analyse_folder()
+    except FileNotFoundError as error:
+        print(error, file=sys.stderr)
+        return 1
+    print("Wrote %d rows to %s" % (count, OUTPUT_CSV))
+    return 0
 
-        # Tokenize text using split and split into sentences
-        sentences = text.split('.')
-        words = text.split()
 
-        # Sentiment analysis using TextBlob
-        blob = TextBlob(text)
-        sentiment = blob.sentiment
-        negative_score = sentiment.polarity  # Negative Score
-        polarity_score = sentiment.polarity  # Polarity Score
-        subjectivity_score = sentiment.subjectivity  # Subjectivity Score
-
-        # Text statistics using textstat library
-        avg_sentence_length = len(sentences)
-        percentage_complex_words = len([w for w in words if len(w) > 5]) / len(words)
-        fog_index = calculate_fog_index(words, sentences)
-        complex_word_count = len([w for w in words if len(w) > 5])
-        word_count = len(words)
-        avg_words_per_sentence = word_count / avg_sentence_length  # Average Words per Sentence
-        syllables_per_word = textstat.syllable_count(text) / word_count
-        personal_pronouns = sum(1 for word in words if word.lower() in ['i', 'me', 'my', 'mine', 'we', 'us', 'our', 'ours'])
-        avg_word_length = sum(len(word) for word in words) / word_count
-
-        # Extract the URL_ID from the file name
-        url_id = os.path.splitext(file_name)[0]
-
-        # Create a dictionary with metrics
-        metrics = {
-            "URL_ID": url_id,
-            "NEGATIVE SCORE": negative_score,
-            "POLARITY SCORE": polarity_score,
-            "SUBJECTIVITY SCORE": subjectivity_score,
-            "AVG SENTENCE LENGTH": avg_sentence_length,
-            "PERCENTAGE OF COMPLEX WORDS": percentage_complex_words,
-            "FOG INDEX": fog_index,
-            "AVG NUMBER OF WORDS PER SENTENCE": avg_words_per_sentence,
-            "COMPLEX WORD COUNT": complex_word_count,
-            "WORD COUNT": word_count,
-            "SYLLABLE PER WORD": syllables_per_word,
-            "PERSONAL PRONOUNS": personal_pronouns,
-            "AVG WORD LENGTH": avg_word_length
-        }
-
-        # Write the metrics to the CSV file
-        with open('output_metrics.csv', mode='a', newline='', encoding='utf-8') as csv_file:
-            fieldnames = metrics.keys()
-            writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
-
-            # Write headers if the file is empty
-            if os.stat('output_metrics.csv').st_size == 0:
-                writer.writeheader()
-
-            writer.writerow(metrics)
-
-        print(f"Analysis completed for {url_id}")
-
-    except Exception as e:
-        print(f"Error analyzing data for {file_name}: {str(e)}")
-
-# Clear existing data in the CSV file
-open('output_metrics.csv', 'w').close()
-
-# Load positive and negative words
-with open('MasterDictionary/negative-words.txt', 'r', encoding='latin-1') as f:
-    negative_words = set(f.read().splitlines())
-
-with open('MasterDictionary/positive-words.txt', 'r', encoding='latin-1') as f:
-    positive_words = set(f.read().splitlines())
-
-# Load stop words from multiple files
-stop_words = set()
-stopwords_files = [
-    'StopWords/StopWords_Auditor.txt',
-    'StopWords/StopWords_Currencies.txt',
-    'StopWords/StopWords_DatesandNumbers.txt',
-    'StopWords/StopWords_Generic.txt',
-    'StopWords/StopWords_GenericLong.txt',
-    'StopWords/StopWords_Geographic.txt',
-    'StopWords/StopWords_Names.txt'
-]
-
-for file in stopwords_files:
-    with open(file, 'r', encoding='latin-1') as f:
-        stop_words.update(set(f.read().splitlines()))
-
-# Iterate through the text files in the "output" folder
-output_folder = "output"
-for file_name in os.listdir(output_folder):
-    if file_name.endswith(".txt"):
-        analyze_text(file_name, positive_words, negative_words, stop_words)
-
-print("Analysis completed for all files. Data saved in 'output_metrics.csv'.")
+if __name__ == "__main__":
+    sys.exit(main())
